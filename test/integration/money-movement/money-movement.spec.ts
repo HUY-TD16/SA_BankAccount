@@ -210,6 +210,157 @@ describe('Money Movement Integration Tests (Real Postgres)', () => {
     expect(updatedAccount?.currentBalance.toString()).toBe('0');
   });
 
+  it('UC-06: 20 lệnh rút 10.000 đồng thời trên số dư 100.000 ra đúng 10 thành công, 10 lỗi 409, số dư 0 và khớp 10 dòng sổ cái', async () => {
+    const account = await createTestAccount(defaultUserId, '100000');
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 20 }, (_, index) =>
+        withdrawUseCase.execute({
+          accountId: account.id,
+          userId: defaultUserId,
+          amount: '10000',
+          description: `Hot account concurrent withdrawal ${index + 1}`,
+        }),
+      ),
+    );
+
+    const fulfilled = results.filter(
+      (r): r is PromiseFulfilledResult<Awaited<ReturnType<WithdrawMoneyUseCase['execute']>>> =>
+        r.status === 'fulfilled',
+    );
+    const rejected = results.filter(
+      (r): r is PromiseRejectedResult => r.status === 'rejected',
+    );
+
+    expect(fulfilled).toHaveLength(10);
+    expect(rejected).toHaveLength(10);
+
+    for (const item of rejected) {
+      expect(item.reason).toBeInstanceOf(InsufficientFundsError);
+      const err = item.reason as InsufficientFundsError;
+      expect(err.httpStatus).toBe(409);
+      expect(err.errorCode).toBe('INSUFFICIENT_FUNDS');
+    }
+
+    for (const item of fulfilled) {
+      expect(item.value.transactionType).toBe('DEBIT');
+      expect(item.value.referenceType).toBe('CASH_WITHDRAWAL');
+      expect(item.value.amount).toBe('10000');
+      expect(typeof item.value.balanceAfter).toBe('string');
+      expect(item.value.status).toBe('COMPLETED');
+    }
+
+    const updatedAccount = await prisma.bankAccount.findUnique({
+      where: { id: account.id },
+    });
+    expect(updatedAccount?.currentBalance.toString()).toBe('0');
+
+    const transactions = await prisma.financialTransaction.findMany({
+      where: { accountId: account.id },
+    });
+    expect(transactions).toHaveLength(10);
+
+    const totalDebited = transactions.reduce(
+      (sum, tx) => sum + BigInt(tx.amount.toString()),
+      0n,
+    );
+    expect(totalDebited).toBe(100000n);
+    expect(
+      transactions.every(
+        (tx) =>
+          tx.transactionType === 'DEBIT' &&
+          tx.referenceType === 'CASH_WITHDRAWAL' &&
+          tx.amount.toString() === '10000',
+      ),
+    ).toBe(true);
+
+    const sortedBalancesAfter = transactions
+      .map((tx) => tx.balanceAfter.toString())
+      .sort((a, b) => Number(BigInt(a) - BigInt(b)));
+    expect(sortedBalancesAfter).toEqual([
+      '0',
+      '10000',
+      '20000',
+      '30000',
+      '40000',
+      '50000',
+      '60000',
+      '70000',
+      '80000',
+      '90000',
+    ]);
+  });
+
+  it('UC-05 & UC-06: nạp và rút đồng thời trên cùng một tài khoản nóng giữ số dư không âm và khớp sổ cái', async () => {
+    const account = await createTestAccount(defaultUserId, '50000');
+
+    const depositPromises = Array.from({ length: 10 }, (_, index) =>
+      depositUseCase
+        .execute({
+          accountId: account.id,
+          userId: defaultUserId,
+          amount: '10000',
+          description: `Concurrent hot deposit ${index + 1}`,
+        })
+        .then((res) => ({ kind: 'CREDIT' as const, ok: true as const, res })),
+    );
+
+    const withdrawPromises = Array.from({ length: 10 }, (_, index) =>
+      withdrawUseCase
+        .execute({
+          accountId: account.id,
+          userId: defaultUserId,
+          amount: '10000',
+          description: `Concurrent hot withdraw ${index + 1}`,
+        })
+        .then((res) => ({ kind: 'DEBIT' as const, ok: true as const, res }))
+        .catch((error: unknown) => ({ kind: 'DEBIT' as const, ok: false as const, error })),
+    );
+
+    const outcomes = await Promise.all([...depositPromises, ...withdrawPromises]);
+
+    const creditSuccesses = outcomes.filter((o) => o.kind === 'CREDIT' && o.ok);
+    const debitSuccesses = outcomes.filter((o) => o.kind === 'DEBIT' && o.ok);
+    const debitFailures = outcomes.filter(
+      (o): o is { kind: 'DEBIT'; ok: false; error: unknown } =>
+        o.kind === 'DEBIT' && !o.ok,
+    );
+
+    expect(creditSuccesses).toHaveLength(10);
+    for (const failure of debitFailures) {
+      expect(failure.error).toBeInstanceOf(InsufficientFundsError);
+    }
+
+    const expectedFinalBalance =
+      50000n +
+      BigInt(creditSuccesses.length) * 10000n -
+      BigInt(debitSuccesses.length) * 10000n;
+    expect(expectedFinalBalance >= 0n).toBe(true);
+
+    const updatedAccount = await prisma.bankAccount.findUnique({
+      where: { id: account.id },
+    });
+    expect(updatedAccount?.currentBalance.toString()).toBe(
+      expectedFinalBalance.toString(),
+    );
+
+    const ledgerEntries = await prisma.financialTransaction.findMany({
+      where: { accountId: account.id },
+    });
+    expect(ledgerEntries).toHaveLength(
+      creditSuccesses.length + debitSuccesses.length,
+    );
+    expect(
+      ledgerEntries.filter((tx) => tx.transactionType === 'CREDIT'),
+    ).toHaveLength(creditSuccesses.length);
+    expect(
+      ledgerEntries.filter((tx) => tx.transactionType === 'DEBIT'),
+    ).toHaveLength(debitSuccesses.length);
+    expect(
+      ledgerEntries.every((tx) => BigInt(tx.balanceAfter.toString()) >= 0n),
+    ).toBe(true);
+  });
+
   it('UC-08: chống deadlock khi chuyển tiền hai chiều đồng thời (A->B và B->A)', async () => {
     const accountA = await createTestAccount(defaultUserId, '500000');
     const accountB = await createTestAccount(defaultUserId, '500000');

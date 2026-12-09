@@ -1,8 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "@src/infrastructure/prisma";
 import {
   AccountSnapshot,
+  AtomicDepositInput,
+  AtomicWithdrawInput,
   CreateTransactionEntryInput,
   CreateTransferInput,
   MoneyMovementTransactionContext,
@@ -21,6 +24,24 @@ interface RawAccountLockRow {
   status: "ACTIVE" | "CLOSED";
 }
 
+interface RawTransactionEntryRow {
+  id: string;
+  accountId: string;
+  transferId: string | null;
+  transactionType: "CREDIT" | "DEBIT";
+  referenceType:
+    | "OPENING_DEPOSIT"
+    | "CASH_DEPOSIT"
+    | "CASH_WITHDRAWAL"
+    | "TRANSFER_IN"
+    | "TRANSFER_OUT";
+  amount: string;
+  balanceAfter: string;
+  status: string;
+  description: string | null;
+  createdAt: Date;
+}
+
 @Injectable()
 export class PrismaUnitOfWork implements UnitOfWorkPort {
   constructor(private readonly prisma: PrismaService) {}
@@ -32,6 +53,153 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
       const ctx = this.buildContext(tx);
       return work(ctx);
     });
+  }
+
+  async atomicWithdraw(
+    input: AtomicWithdrawInput,
+  ): Promise<TransactionEntryRecord | null> {
+    const transactionId = randomUUID();
+    const rows = await this.prisma.$queryRaw<RawTransactionEntryRow[]>(
+      Prisma.sql`
+        WITH updated AS (
+          UPDATE "bank_accounts"
+          SET
+            "current_balance" = ("current_balance" - ${input.amount}::numeric(18,0)),
+            "updated_at" = CURRENT_TIMESTAMP
+          WHERE "id" = ${input.accountId}
+            AND "user_id" = ${input.userId}
+            AND "status" = 'ACTIVE'::"AccountStatus"
+            AND "current_balance" >= ${input.amount}::numeric(18,0)
+          RETURNING "id", "current_balance"
+        )
+        INSERT INTO "financial_transactions" (
+          "id",
+          "account_id",
+          "transfer_id",
+          "transaction_type",
+          "reference_type",
+          "amount",
+          "balance_after",
+          "description"
+        )
+        SELECT
+          ${transactionId},
+          "id",
+          NULL,
+          'DEBIT'::"TransactionType",
+          'CASH_WITHDRAWAL'::"ReferenceType",
+          ${input.amount}::numeric(18,0),
+          "current_balance",
+          ${input.description}
+        FROM updated
+        RETURNING
+          "id",
+          "account_id" AS "accountId",
+          "transfer_id" AS "transferId",
+          "transaction_type"::text AS "transactionType",
+          "reference_type"::text AS "referenceType",
+          "amount"::text AS "amount",
+          "balance_after"::text AS "balanceAfter",
+          "status"::text AS "status",
+          "description",
+          "created_at" AS "createdAt"
+      `,
+    );
+
+    return rows[0] ? this.mapRawTransactionRow(rows[0]) : null;
+  }
+
+  async atomicDeposit(
+    input: AtomicDepositInput,
+  ): Promise<TransactionEntryRecord | null> {
+    const transactionId = randomUUID();
+    const rows = await this.prisma.$queryRaw<RawTransactionEntryRow[]>(
+      Prisma.sql`
+        WITH updated AS (
+          UPDATE "bank_accounts"
+          SET
+            "current_balance" = ("current_balance"::numeric + ${input.amount}::numeric)::numeric(18,0),
+            "updated_at" = CURRENT_TIMESTAMP
+          WHERE "id" = ${input.accountId}
+            AND "user_id" = ${input.userId}
+            AND "status" = 'ACTIVE'::"AccountStatus"
+            AND ("current_balance"::numeric + ${input.amount}::numeric) <= ${input.maxBalance}::numeric
+          RETURNING "id", "current_balance"
+        )
+        INSERT INTO "financial_transactions" (
+          "id",
+          "account_id",
+          "transfer_id",
+          "transaction_type",
+          "reference_type",
+          "amount",
+          "balance_after",
+          "description"
+        )
+        SELECT
+          ${transactionId},
+          "id",
+          NULL,
+          'CREDIT'::"TransactionType",
+          'CASH_DEPOSIT'::"ReferenceType",
+          ${input.amount}::numeric(18,0),
+          "current_balance",
+          ${input.description}
+        FROM updated
+        RETURNING
+          "id",
+          "account_id" AS "accountId",
+          "transfer_id" AS "transferId",
+          "transaction_type"::text AS "transactionType",
+          "reference_type"::text AS "referenceType",
+          "amount"::text AS "amount",
+          "balance_after"::text AS "balanceAfter",
+          "status"::text AS "status",
+          "description",
+          "created_at" AS "createdAt"
+      `,
+    );
+
+    return rows[0] ? this.mapRawTransactionRow(rows[0]) : null;
+  }
+
+  async findAccountById(accountId: string): Promise<AccountSnapshot | null> {
+    const acc = await this.prisma.bankAccount.findUnique({
+      where: { id: accountId },
+      select: {
+        id: true,
+        userId: true,
+        currentBalance: true,
+        status: true,
+        accountNumber: true,
+      },
+    });
+    if (!acc) return null;
+    return {
+      id: acc.id,
+      userId: acc.userId,
+      currentBalance: acc.currentBalance.toString(),
+      status: acc.status as "ACTIVE" | "CLOSED",
+      accountNumber: acc.accountNumber,
+    };
+  }
+
+  private mapRawTransactionRow(
+    row: RawTransactionEntryRow,
+  ): TransactionEntryRecord {
+    return {
+      id: row.id,
+      accountId: row.accountId,
+      transferId: row.transferId ?? null,
+      transactionType: row.transactionType,
+      referenceType: row.referenceType,
+      amount: String(row.amount),
+      balanceAfter: String(row.balanceAfter),
+      status: String(row.status),
+      description: row.description ?? null,
+      createdAt:
+        row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt),
+    };
   }
 
   private buildContext(tx: PrismaTx): MoneyMovementTransactionContext {

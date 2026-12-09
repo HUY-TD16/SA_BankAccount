@@ -16,7 +16,8 @@ export interface DepositMoneyCommand {
   description?: string;    
 }
 
-const MAX_VND = 999_999_999_999_999_999n;
+const MAX_VND = Money.fromString('999999999999999999');
+const MAX_ATOMIC_ATTEMPTS = 3;
 
 export class DepositMoneyUseCase {
     constructor(
@@ -24,37 +25,52 @@ export class DepositMoneyUseCase {
     ) {}
 
     async execute(command: DepositMoneyCommand): Promise<TransactionEntryRecord> {
-        return this.unitOfWork.execute(async (ctx) => {
-            const account = await ctx.accounts.lockForUpdate(command.accountId);
-            if (!account || account.userId !== command.userId) {
-                throw new AccountNotFoundError(); 
-            }
-            if (account.status === 'CLOSED') {
-                throw new AccountClosedError();
-            }
+        const depositMoney = Money.fromString(command.amount, { allowZero: false });
 
-            const currentMoney = Money.fromString(account.currentBalance);
-            const depositMoney = Money.fromString(command.amount, { allowZero: false });
-            const newBalanceMoney = currentMoney.add(depositMoney);
-            if (BigInt(newBalanceMoney.toDecimalString()) > MAX_VND) {
-                throw new ValidationError([
-                    { field: 'amount', reason: 'amount_out_of_range' },
-                ]);
-            }
-            const newBalance = newBalanceMoney.toDecimalString();
-            
+        if (!MAX_VND.isGreaterThanOrEqual(depositMoney)) {
+            await this.throwForFailedDeposit(command.accountId, command.userId, depositMoney);
+        }
 
-            await ctx.accounts.updateBalance(account.id, newBalance);
-            const transactionRecord = await ctx.transactions.create({
-                accountId: account.id,
-                transactionType: 'CREDIT',     
-                referenceType: 'CASH_DEPOSIT', 
-                amount: command.amount,        
-                balanceAfter: newBalance,     
-                description: command.description ?? null, 
+        for (let attempt = 0; attempt < MAX_ATOMIC_ATTEMPTS; attempt += 1) {
+            const record = await this.unitOfWork.atomicDeposit({
+                accountId: command.accountId,
+                userId: command.userId,
+                amount: depositMoney.toDecimalString(),
+                description: command.description ?? null,
+                maxBalance: MAX_VND.toDecimalString(),
             });
 
-            return transactionRecord;
-        })
+            if (record !== null) {
+                return record;
+            }
+
+            await this.throwForFailedDeposit(command.accountId, command.userId, depositMoney);
+        }
+
+        throw new ValidationError([
+            { field: 'amount', reason: 'amount_out_of_range' },
+        ]);
+    }
+
+    private async throwForFailedDeposit(
+        accountId: string,
+        userId: string,
+        depositMoney: Money,
+    ): Promise<void> {
+        const account = await this.unitOfWork.findAccountById(accountId);
+        if (!account || account.userId !== userId) {
+            throw new AccountNotFoundError();
+        }
+        if (account.status === 'CLOSED') {
+            throw new AccountClosedError();
+        }
+
+        const currentMoney = Money.fromString(account.currentBalance);
+        const newBalanceMoney = currentMoney.add(depositMoney);
+        if (!MAX_VND.isGreaterThanOrEqual(newBalanceMoney)) {
+            throw new ValidationError([
+                { field: 'amount', reason: 'amount_out_of_range' },
+            ]);
+        }
     }
 }

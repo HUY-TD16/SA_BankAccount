@@ -2,6 +2,9 @@ import {
   UnitOfWorkPort, 
   MoneyMovementTransactionContext, 
   AccountSnapshot,
+  AtomicDepositInput,
+  AtomicWithdrawInput,
+  CreateTransactionEntryInput,
   TransferRecord,
   TransactionEntryRecord  
 } from '../../../src/modules/money-movement/application/ports/unit-of-work.port';
@@ -35,18 +38,7 @@ export class FakeUnitOfWork implements UnitOfWorkPort {
           }
         },
         transactions: {
-          create: async (input) => {
-            const record: TransactionEntryRecord  = { 
-              ...input, 
-              id: 'tx-' + Math.random(), 
-              status: 'SUCCESS', 
-              createdAt: new Date(),
-              transferId: input.transferId ?? null,
-              description: input.description ?? null
-            };
-            this.transactionsDb.set(record.id, record);
-            return record;
-          }
+          create: async (input) => this.insertFakeTransaction(input),
         },
         transfers: {
           findBySourceAndIdempotencyKey: async (sourceAccountId, idempotencyKey) => {
@@ -72,5 +64,71 @@ export class FakeUnitOfWork implements UnitOfWorkPort {
       }
 
       return await work(ctx);
+    }
+
+    async atomicWithdraw(input: AtomicWithdrawInput): Promise<TransactionEntryRecord | null> {
+      const acc = this.accountsDb.get(input.accountId);
+      if (!acc || acc.userId !== input.userId || acc.status !== 'ACTIVE') {
+        return null;
+      }
+
+      const current = BigInt(acc.currentBalance);
+      const amount = BigInt(input.amount);
+      if (current < amount) {
+        return null;
+      }
+
+      const newBalance = (current - amount).toString();
+      acc.currentBalance = newBalance;
+
+      return this.insertFakeTransaction({
+        accountId: acc.id,
+        transactionType: 'DEBIT',
+        referenceType: 'CASH_WITHDRAWAL',
+        amount: input.amount,
+        balanceAfter: newBalance,
+        description: input.description,
+      });
+    }
+
+    async atomicDeposit(input: AtomicDepositInput): Promise<TransactionEntryRecord | null> {
+      const acc = this.accountsDb.get(input.accountId);
+      if (!acc || acc.userId !== input.userId || acc.status !== 'ACTIVE') {
+        return null;
+      }
+
+      const nextBalance = BigInt(acc.currentBalance) + BigInt(input.amount);
+      if (nextBalance > BigInt(input.maxBalance)) {
+        return null;
+      }
+
+      const newBalance = nextBalance.toString();
+      acc.currentBalance = newBalance;
+
+      return this.insertFakeTransaction({
+        accountId: acc.id,
+        transactionType: 'CREDIT',
+        referenceType: 'CASH_DEPOSIT',
+        amount: input.amount,
+        balanceAfter: newBalance,
+        description: input.description,
+      });
+    }
+
+    async findAccountById(accountId: string): Promise<AccountSnapshot | null> {
+      return this.accountsDb.get(accountId) ?? null;
+    }
+
+    private insertFakeTransaction(input: CreateTransactionEntryInput): TransactionEntryRecord {
+      const record: TransactionEntryRecord = {
+        ...input,
+        id: 'tx-' + Math.random(),
+        status: 'SUCCESS',
+        createdAt: new Date(),
+        transferId: input.transferId ?? null,
+        description: input.description ?? null,
+      };
+      this.transactionsDb.set(record.id, record);
+      return record;
     }
 }

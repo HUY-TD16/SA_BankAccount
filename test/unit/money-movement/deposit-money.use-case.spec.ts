@@ -91,4 +91,44 @@ describe('DepositMoneyUseCase (Unit Tests)', () => {
       }),
     ).rejects.toThrow(ValidationError);
   });
+
+  it('thử lại thành công khi atomicDeposit trả null tạm thời nhưng tài khoản vẫn đủ hạn mức', async () => {
+    const originalAtomicDeposit = fakeUnitOfWork.atomicDeposit.bind(fakeUnitOfWork);
+    let calls = 0;
+    fakeUnitOfWork.atomicDeposit = async (input) => {
+      calls += 1;
+      if (calls === 1) {
+        return null;
+      }
+      return originalAtomicDeposit(input);
+    };
+
+    const result = await useCase.execute({
+      accountId: 'ACC_1',
+      userId: 'USER_1',
+      amount: '50000',
+    });
+
+    expect(calls).toBe(2);
+    expect(result.balanceAfter).toBe('150000');
+    expect(fakeUnitOfWork.accountsDb.get('ACC_1')?.currentBalance).toBe('150000');
+  });
+
+  it('giữ đúng thứ tự lỗi khi bản thân số tiền nạp vượt quá NUMERIC(18,0)', async () => {
+    await expect(
+      useCase.execute({
+        accountId: 'ACC_1',
+        userId: 'OTHER_USER',
+        amount: '1000000000000000000',
+      }),
+    ).rejects.toThrow(AccountNotFoundError);
+
+    await expect(
+      useCase.execute({
+        accountId: 'ACC_1',
+        userId: 'USER_1',
+        amount: '1000000000000000000',
+      }),
+    ).rejects.toThrow(ValidationError);
+  });
 });

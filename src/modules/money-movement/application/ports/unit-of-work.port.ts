@@ -87,8 +87,33 @@ export interface MoneyMovementTransactionContext {
   };
 }
 
+export interface AtomicWithdrawInput {
+  accountId: string;
+  userId: string;
+  amount: string;
+  description: string | null;
+}
+
+export interface AtomicDepositInput {
+  accountId: string;
+  userId: string;
+  amount: string;
+  description: string | null;
+  maxBalance: string;
+}
+
 export interface UnitOfWorkPort {
   execute<T>(
     work: (ctx: MoneyMovementTransactionContext) => Promise<T>,
   ): Promise<T>;
+
+  atomicWithdraw(
+    input: AtomicWithdrawInput,
+  ): Promise<TransactionEntryRecord | null>;
+
+  atomicDeposit(
+    input: AtomicDepositInput,
+  ): Promise<TransactionEntryRecord | null>;
+
+  findAccountById(accountId: string): Promise<AccountSnapshot | null>;
 }

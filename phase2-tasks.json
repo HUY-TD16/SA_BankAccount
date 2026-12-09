@@ -57,8 +57,8 @@
       "id": "P2-02",
       "title": "Giảm tranh chấp ghi trên tài khoản nóng",
       "owner": "Chiến",
-      "branch": "",
-      "status": "not_started",
+      "branch": "p2-02/hot-account-contention",
+      "status": "active",
       "depends_on": [
         "P2-01"
       ],
@@ -101,7 +101,7 @@
       "title": "Health endpoint cho giám sát",
       "owner": "Chiến",
       "branch": "p2-04/health-endpoint",
-      "status": "active",
+      "status": "passing",
       "depends_on": [
         "P2-00"
       ],
@@ -111,7 +111,10 @@
         "E2E_DATABASE_URL=<db_test> npm run test:e2e",
         "docker build thành công trong CI"
       ],
-      "evidence": []
+      "evidence": [
+        "CI run https://github.com/datdooo/SA_BankAccount/actions/runs/45649261233: build, unit, harness, swagger, integration, e2e, docker build đều xanh (commit 77c21a1)",
+        "Merged PR https://github.com/datdooo/SA_BankAccount/pull/6 ngày 25/11/2026 (commit fa03b19)"
+      ]
     },
     {
       "id": "P2-05",

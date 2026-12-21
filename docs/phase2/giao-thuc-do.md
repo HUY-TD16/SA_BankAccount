@@ -40,6 +40,18 @@ Hiện thực ở `test/performance/protocol-v2.json` (`id` là `sa-bank-phase2-
 - `WORKLOADS` ở ô đầu chọn chạy một phần kịch bản, ví dụ `['debit', 'login', 'mixed']`.
 - Notebook mới chỉ chạy protocol v2. Muốn tái lập số pha 1 thì dùng notebook ở commit `e83d991`.
 
+### Topology nginx (P2-03)
+
+Đặt `TOPOLOGY = 'nginx'` ở cell 2, hoặc chạy batch offline:
+`!python /kaggle/input/<dataset>/kaggle_batch.py <sha> full null nginx`.
+Dataset phải được tạo lại bằng `build-offline-bundle.sh` của SHA này để có source nginx 1.27.5 chính thức và SHA256 trong manifest. Chạy `smoke` trước; giữ `single` (mặc định) để tái lập baseline. Kết quả nginx có hậu tố `-nginx`, ví dụ `summary-full-nginx.md` và `executed-full-nginx-<sha7>.ipynb`.
+
+Notebook build nginx bằng compiler/make có sẵn, không dùng Docker hay apt khi offline. PCRE2 10.45 (mã nguồn chính thức, trong dataset) được biên dịch kèm, nên `return 429` và `error_page` chạy đúng như cấu hình repo; chỉ tắt gzip. Đây là khác biệt so với image `nginx:1.27-alpine`. Conf đã sinh và phiên bản thực được lưu trong output.
+
+`auth-api` chạy cổng 3001, `UV_THREADPOOL_SIZE=2`, `taskset -c 0,1`: ghim **hai lõi logic**, khác quota `cpus: "1.5"` của compose và không dành riêng hai lõi đó. `core-api` chạy cổng 3002, pool 4 như baseline, không ghim CPU; nginx nhận cổng 3000. Mọi VU cùng IP `127.0.0.1`, nên rate limit theo IP trở thành giới hạn đăng nhập **toàn cục**. Notebook đọc `rate` và `burst` từ `nginx/nginx.conf` của commit được đo. Các độ lệch này được ghi trong `environment.json.topology`.
+
+CPU app là tổng hai process Node; `auth_cpu`, `core_cpu`, `nginx_cpu` (master và workers) ghi riêng, đơn vị %. Login 429 có `error.code=TOO_MANY_REQUESTS` được đếm vào `operation_shed`/`shed_duration`, loại khỏi lỗi và latency được nhận; bảng/report thêm số và tỉ lệ shed khi có. Req/s là số request thành công mỗi giây. Fixture đợi hết burst rồi đăng nhập đúng một lần qua nginx; đối soát giữ nguyên.
+
 ## Bắt buộc sau mỗi lượt có ghi tiền
 
 - Số dư cuối = số dư đầu trừ tổng tiền của các request 201.

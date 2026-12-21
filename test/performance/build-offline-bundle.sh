@@ -13,6 +13,9 @@ node_tar=node-v24.22.0-linux-x64.tar.xz
 k6_tar=k6-v1.3.0-linux-amd64.tar.gz
 pg_pkg=@embedded-postgres/linux-x64@15.19.0-beta.19
 psutil=psutil==7.2.2
+nginx_version=1.27.5
+nginx_tar=nginx-$nginx_version.tar.xz
+nginx_url=https://nginx.org/download/nginx-$nginx_version.tar.gz
 mkdir -p "$out"; out=$(cd "$out" && pwd)
 work=$(mktemp -d); trap 'git -C "$repo" worktree remove --force "$work/src" 2>/dev/null; rm -rf "$work"' EXIT
 cd "$out"
@@ -25,6 +28,17 @@ if [ ! -f k6-v1.3.0-linux-amd64.tar.xz ]; then
   curl -fsSL https://github.com/grafana/k6/releases/download/v1.3.0/k6-v1.3.0-checksums.txt | grep " $k6_tar\$" | shasum -a 256 -c
   gzip -dc $k6_tar | xz -T0 > k6-v1.3.0-linux-amd64.tar.xz && rm $k6_tar
 fi
+
+echo "== nginx $nginx_version source (official download; SHA256 recorded in manifest)"
+curl -fsSL "$nginx_url" -o "$work/nginx.tar.gz"
+nginx_source_sha256=$(shasum -a 256 "$work/nginx.tar.gz" | awk '{print $1}')
+gzip -dc "$work/nginx.tar.gz" | xz -T0 > "$nginx_tar"
+nginx_sha256=$(shasum -a 256 "$nginx_tar" | awk '{print $1}')
+pcre2_dir=pcre2-10.45; pcre2_tar=$pcre2_dir.tar.xz
+pcre2_url=https://github.com/PCRE2Project/pcre2/releases/download/$pcre2_dir/$pcre2_dir.tar.gz
+curl -fsSL "$pcre2_url" -o "$work/pcre2.tar.gz"
+gzip -dc "$work/pcre2.tar.gz" | xz -T0 > "$pcre2_tar"
+pcre2_sha256=$(shasum -a 256 "$pcre2_tar" | awk '{print $1}')
 
 echo "== PostgreSQL 15 prebuilt binaries (no apt offline), psutil wheel"
 if ! ls embedded-postgres-linux-x64-*.tar.xz >/dev/null 2>&1; then
@@ -52,6 +66,8 @@ tar -cJf "$out/app-${sha:0:7}.tar.xz" -C "$work/app" dist node_modules
 
 cat > "$out/manifest.json" <<EOF
 {"commit": "$sha", "node": "$node_tar", "k6": "$k6_tar", "postgres": "$pg_pkg", "psutil": "$psutil",
+ "nginx": {"version": "$nginx_version", "url": "$nginx_url", "source_sha256": "$nginx_source_sha256", "archive": "$nginx_tar", "sha256": "$nginx_sha256",
+   "pcre2_dir": "$pcre2_dir", "pcre2_url": "$pcre2_url", "pcre2_archive": "$pcre2_tar", "pcre2_sha256": "$pcre2_sha256"},
  "built_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"}
 EOF
 ls -la "$out"

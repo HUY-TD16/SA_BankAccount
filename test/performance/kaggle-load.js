@@ -12,6 +12,8 @@ const latency = new Trend('operation_duration', true);
 const errors = new Rate('operation_errors');
 const requests = new Counter('operation_requests');
 const successes = new Counter('operation_successes');
+const shed = new Counter('operation_shed');
+const shedLatency = new Trend('shed_duration', true);
 const base = 'http://127.0.0.1:3000/api/v1';
 const thresholds = { operation_errors: [protocol.error_threshold] };
 const scenario = {
@@ -32,6 +34,7 @@ if (workload === 'mixed') {
     thresholds[`operation_successes{name:${name}}`] = ['count>=0'];
     thresholds[`operation_errors{name:${name}}`] = [protocol.error_threshold];
   }
+  thresholds['operation_shed{name:login}'] = ['count>=0'];
 }
 
 export const options = {
@@ -87,6 +90,15 @@ function step(op) {
   try { body = response.json(); } catch (_) { body = null; }
   const ok = response.status === status && body?.success === true && valid(body.data);
   const tags = { name: op };
+  if (op === 'login' && response.status === 429 && body?.error?.code === 'TOO_MANY_REQUESTS') {
+    shed.add(1, tags);
+    shedLatency.add(response.timings.duration, tags);
+    errors.add(false, tags);
+    requests.add(1, tags);
+    successes.add(0, tags);
+    sleep(protocol.think_time_seconds);
+    return;
+  }
   latency.add(response.timings.duration, tags);
   errors.add(!ok, tags);
   requests.add(1, tags);

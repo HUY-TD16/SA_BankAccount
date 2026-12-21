@@ -120,8 +120,9 @@
       "id": "P2-05",
       "title": "Báo cáo so sánh trước và sau",
       "owner": "Đạt",
-      "branch": "",
-      "status": "not_started",
+      "branch": "p2-05/progress",
+      "status": "blocked",
+      "blocked_reason": "Báo cáo và số đo đã xong. Chờ Hải vá đường lách giới hạn đăng nhập để chạy lại smoke, chờ P2-02 và P2-03 passing, và chờ nhóm duyệt ADR 0001, 0002, 0003.",
       "depends_on": [
         "P2-02",
         "P2-03",

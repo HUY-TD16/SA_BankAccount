@@ -21,6 +21,13 @@ def stop_processes(processes):
     processes.clear()
 
 
+def login_limit(source):
+    """Rate (requests per second) and burst of the login limit in nginx.conf."""
+    (rate,) = re.findall(r'limit_req_zone .*rate=(\d+)r/s;', source)
+    (burst,) = re.findall(r'limit_req zone=\w+ burst=(\d+) nodelay;', source)
+    return int(rate), int(burst)
+
+
 def nginx_conf(source, runtime, output):
     def replace(old, new):
         nonlocal source
@@ -54,6 +61,8 @@ def self_check(source):
             pass
         else:
             raise AssertionError('Missing replacement was accepted: ' + upstream)
+    changed = re.sub(r'burst=\d+', 'burst=7', re.sub(r'rate=\d+r/s', 'rate=10r/s', source))
+    assert login_limit(changed) == (10, 7) and login_limit(source) == login_limit(result)
     assert 'daemon off;' in result and 'listen 127.0.0.1:3000;' in result
     return result
 

@@ -1,6 +1,6 @@
 # Báo cáo pha 2: trước và sau
 
-Khung của P2-05. Mỗi con số dẫn về một lượt chạy Kaggle cụ thể, mỗi cải tiến dẫn về một ADR đã duyệt. Ô nào chưa có thì ghi "chưa đo" hoặc "chưa có" và lý do.
+Mỗi con số dẫn về một lượt chạy Kaggle ở bảng mục 1, mỗi cải tiến dẫn về một ADR. Cả ba ADR hiện ở trạng thái "Đề xuất", chưa được duyệt.
 
 ## 1. Cách đo
 
@@ -12,10 +12,10 @@ Khung của P2-05. Mỗi con số dẫn về một lượt chạy Kaggle cụ th
 | --- | --- | --- | --- | --- |
 | Baseline v2 | `b6d07cd` | 25/11/2026 | `sa-bank-load-full` bản 1 | [phase2-baseline.md](../performance/phase2-baseline.md) |
 | Sau P2-02 (R1) | `ba9c5bc` | 10/12/2026 | `sa-bank-load-full` bản 2 | [phase2-p2-02.md](../performance/phase2-p2-02.md) |
-| Sau P2-03 | chưa đo, chờ P2-03 | | | |
-| `main` có cả hai, chạy qua nginx | chưa có số | | | |
+| Đối chứng P2-03 (R2, một tiến trình) | `a9e1756` | 10/12/2026 | `sa-bank-load-nginx` bản 2 | [phase2-p2-03.md](../performance/phase2-p2-03.md) |
+| Cả hai cải tiến, qua nginx (R2) | `a9e1756` | 10/12/2026 | `sa-bank-load-nginx` bản 2 | [phase2-p2-03.md](../performance/phase2-p2-03.md) |
 
-R1 đo `main` đã merge cả P2-02 và P2-03, nhưng chạy một tiến trình app, không qua nginx. P2-03 chỉ đổi nginx và docker-compose nên R1 không phản ánh P2-03. Hai kernel đang để riêng tư trên Kaggle.
+R1 đo `main` đã merge cả P2-02 và P2-03, nhưng chạy một tiến trình app, không qua nginx. P2-03 chỉ đổi nginx và docker-compose nên R1 không phản ánh P2-03. Commit `a9e1756` là `main` cộng công cụ đo, không đổi code ứng dụng; R2 chạy cả hai cách trong cùng một phiên Kaggle. Hai kernel đang để riêng tư trên Kaggle.
 
 ## 2. Vấn đề 1: tranh chấp ghi trên tài khoản nóng (P2-02)
 
@@ -70,11 +70,60 @@ R1 đủ 60/60 lượt, số dư và sổ cái khớp ở mọi lượt. Bài 20
 
 ## 3. Vấn đề 2: tải đăng nhập (P2-03)
 
-- Vấn đề và số trước: chưa có, lấy ô `login` và `mixed` từ baseline v2.
-- Phương án và ADR: chưa có.
-- Số sau: chưa đo.
-- Vì sao khác biệt: chưa có.
-- Đánh đổi chấp nhận: chưa có.
+### Vấn đề
+
+Mỗi lần đăng nhập phải băm bcrypt cost 12, tốn gần 0.3 giây CPU. Một tiến trình app đạt trần khoảng 12 đăng nhập mỗi giây và lúc đó dùng gần hết 4 vCPU. Khi quá tải, mọi client đều phải chờ: ở 40 VU, p95 là 3.3 giây.
+
+Tải này còn làm chậm phần khác. Xem danh sách ở 20 VU có p95 6.6 ms khi chạy riêng, nhưng lên 36.9 ms khi có thêm 40 VU đăng nhập.
+
+### Phương án
+
+[ADR 0002](adr/0002-cach-ly-dang-nhap.md) so sánh ba phương án:
+
+| Phương án | Kết quả | Lý do |
+| --- | --- | --- |
+| 1. Tách hẳn dịch vụ xác thực | Loại | Phải tái cấu trúc nhiều, vượt phạm vi bài |
+| 2. Nginx, hai nhóm container và giới hạn tốc độ | Chọn | Tách tài nguyên mà không sửa code nghiệp vụ |
+| 3. Giới hạn tốc độ trong app | Loại | Request bị từ chối vẫn đi qua Node.js, và đăng nhập vẫn chung CPU với giao dịch |
+
+Nginx chuyển `/api/v1/auth/login` sang `auth-api` (tối đa 1.5 CPU, hai luồng băm) và phần còn lại sang `core-api`. Mỗi IP được 4 lần đăng nhập mỗi giây, cho dồn thêm 5; vượt mức thì nhận `429` kèm `Retry-After: 1`. `BCRYPT_ROUNDS` giữ nguyên 12.
+
+### Số trước và sau
+
+Trước và sau đo trong cùng một phiên Kaggle. Trung vị của 3 lần chạy.
+
+| Ô | Chỉ số | Trước | Sau |
+| --- | --- | --- | --- |
+| 40 VU đăng nhập và 20 VU xem danh sách | p95 xem danh sách | 36.89 ms | 12.42 ms |
+| | req/s xem danh sách | 162.40 | 186.93 |
+| Đăng nhập 40 VU | p95 của request được nhận | 3301.50 ms | 297.53 ms |
+| | p99 của request được nhận | 3350.90 ms | 755.56 ms |
+| | Đăng nhập thành công mỗi giây | 11.99 | 4.07 |
+| | Tỉ lệ bị trả `429` | 0% | 98.93% |
+
+P2-03 đạt ba trong bốn mục tiêu của task: endpoint khác nhanh hơn khi có tải đăng nhập, request được nhận không còn chờ nhiều giây, và request bị từ chối nhận `429` với p95 khoảng 2 ms.
+
+**Mục tiêu còn lại không đạt.** Task yêu cầu số đăng nhập thành công không giảm, nhưng con số này giảm 66%.
+
+### Vì sao khác biệt
+
+Nginx từ chối phần lớn request đăng nhập trước khi chúng tới bcrypt, nên `core-api` có CPU để phục vụ việc khác và hàng chờ đăng nhập không dài ra. Số đo không tách được phần nào nhờ chia tiến trình, phần nào nhờ giới hạn tốc độ.
+
+Throughput đăng nhập giảm vì giới hạn 4 r/s, không phải vì `auth-api` hết CPU: lúc đó nó dùng khoảng 1.1 vCPU. Tuy vậy, tăng giới hạn cũng khó giữ được mức cũ. Đạt 12 đăng nhập mỗi giây cần gần hết 4 vCPU, còn `auth-api` chỉ được cấp 1.5. Trên cùng một máy, nhóm phải chọn giữa giữ throughput đăng nhập và chừa CPU cho giao dịch.
+
+Tỉ lệ `429` trong bài đo cao hơn thực tế, vì client của k6 gửi lại sau 0.1 giây thay vì chờ 1 giây theo `Retry-After`. Mọi VU cũng dùng chung một IP nên cùng chia một hạn mức.
+
+### Đánh đổi chấp nhận
+
+- Đăng nhập thành công mỗi giây ít hơn, đổi lấy độ trễ ổn định cho phần còn lại.
+- Đi qua nginx tốn thêm chi phí ở tải cao: xem danh sách 100 VU giảm từ 568 xuống 476 req/s, p95 tăng từ 97 lên 140 ms. Ở 20 VU gần như không đổi.
+- Chạy hai tiến trình Node.js tốn thêm bộ nhớ.
+
+### Lỗi cần sửa
+
+- Giới hạn có thể bị lách. Nginx chỉ khớp đúng `/api/v1/auth/login`, còn Nest nhận cả `/api/v1/auth/login/` và `/api/v1/auth/LOGIN` (đã chạy thử với Nest 12.1.2). Theo cấu hình, các đường dẫn này rơi vào `core-api`, không bị giới hạn và làm mất tác dụng cách ly. Nhóm chưa thử toàn tuyến qua nginx.
+- Giới hạn tính theo từng IP. Nhiều IP cùng đăng nhập vẫn có thể làm đầy hàng chờ của `auth-api`, còn nhiều người chung một IP phải chia nhau 4 lần mỗi giây.
+- Phản hồi `429` của nginx thiếu `meta.requestId` mà mọi lỗi khác của API đều có.
 
 ## 4. Giám sát (P2-04)
 
@@ -115,12 +164,20 @@ E2E gọi cả hai endpoint và nhận `ok`. [CI của `77c21a1`](https://github
 
 ## 5. Khi có cả hai cải tiến
 
-Hai cải tiến cùng tranh 4 vCPU nên có thể ảnh hưởng nhau. So `main` có cả hai với từng nhánh riêng. Chưa đo.
+Đi qua nginx, kết quả của P2-02 vẫn giữ được. Rút trên một tài khoản ở 20 VU có p95 10.66 ms, ở 50 VU đạt 355 req/s với p95 87 ms; baseline tương ứng là 216 ms, 122 req/s và 359 ms.
+
+Ở 50 VU, số này thấp hơn R1 (396 req/s, p95 64 ms). Hai lượt chạy ở hai phiên Kaggle khác nhau nên không tính được phần nào do nginx.
+
+Chưa có ô đo nào cho rút tiền chạy cùng lúc với đăng nhập, và P2-03 chưa được đo riêng khi không có P2-02.
 
 ## 6. Tính đúng của tiền
 
-Baseline v2 và R1 đều đủ 60/60 lượt, số dư khớp sổ cái, bài rút vượt số dư ra 10 lần `201` và 10 lần `409`. Lượt chạy qua nginx chưa có số.
+Baseline v2, R1 và R2 qua nginx đều đủ 60/60 lượt; đối chứng của R2 đủ 33/33 lượt. Số dư khớp sổ cái ở mọi lượt, bài rút vượt số dư luôn ra 10 lần `201` và 10 lần `409`.
 
 ## 7. Còn lại và hướng tiếp
 
-Chưa có.
+- Sửa ba lỗi của P2-03 ở mục 3, trước hết là đường dẫn lách được giới hạn.
+- Nhóm chốt lại mục tiêu throughput đăng nhập của P2-03: chấp nhận giảm và ghi vào ADR, hoặc cấp thêm CPU cho `auth-api`.
+- Đo thêm một lượt chia tiến trình nhưng không giới hạn tốc độ, để biết mỗi phần đóng góp bao nhiêu.
+- ADR 0001, 0002 và 0003 còn ở trạng thái "Đề xuất", cần được duyệt.
+- Thêm test tắt Postgres cho `ready` và integration test cho nạp tiền tràn 18 chữ số.

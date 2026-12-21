@@ -65,7 +65,7 @@ Số trước lấy từ baseline `b6d07cd`, số sau từ R1 `ba9c5bc`.
 
 Ở `debit` 20 VU, p95 giảm từ 216 xuống 9.3 ms. Ở 50 VU, throughput tăng từ 122 lên 396 req/s, p95 giảm từ 359 xuống 64 ms. Các chênh lệch này lớn hơn hẳn mức dao động máy khoảng 30% nêu dưới đây. Kết quả phù hợp với việc CTE nguyên tử rút ngắn thời gian giữ khoá theo ADR 0003.
 
-Rút trên một tài khoản nóng giờ ngang hoặc nhanh hơn `debit_spread`: ở 20 VU đạt 186.51 so với 180.72 req/s, p95 9.28 so với 14.37 ms. Nút cổ chai chuyển từ chờ khoá dòng sang chi phí CPU; ở 50 VU CPU app khoảng 55%, Postgres khoảng 59%. Đây là dấu hiệu từ số đo, chưa phải bằng chứng CPU đã bão hoà vì 100% chỉ tương ứng một vCPU.
+Rút trên một tài khoản nóng giờ ngang hoặc nhanh hơn `debit_spread`: ở 20 VU đạt 186.51 so với 180.72 req/s, p95 9.28 so với 14.37 ms. Ở 50 VU, CPU app khoảng 55% và Postgres khoảng 59%, cộng lại còn xa trần 400% của 4 vCPU, nên chưa thể nói nút cổ chai đã chuyển sang CPU; các lệnh ghi cùng một dòng vẫn phải lần lượt commit. Điểm nghẽn tiếp theo chưa được xác định.
 
 R1 đạt mục tiêu đo trong hợp đồng P2-02: giảm rõ p95 ở 20 và 50 VU, lỗi trung vị 0% trong bảng, đối soát 100% (`balance_ok: true` ở 60/60 lượt). Báo cáo tổng xác nhận lỗi dưới 1% mọi ô; bài rút vượt số dư vẫn cho đúng 10 thành công, 10 lỗi 409, số dư 0 và 10 dòng DEBIT.
 

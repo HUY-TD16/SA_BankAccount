@@ -1,6 +1,6 @@
 # Báo cáo pha 2: trước và sau
 
-Mỗi con số dẫn về một lượt chạy Kaggle ở bảng mục 1, mỗi cải tiến dẫn về một ADR. Cả ba ADR hiện ở trạng thái "Đề xuất", chưa được duyệt.
+Mỗi con số dẫn về một lượt chạy Kaggle ở bảng mục 1, mỗi cải tiến dẫn về một ADR. ADR 0001 và 0003 đã được duyệt; ADR 0002 còn ở trạng thái "Đề xuất".
 
 ## 1. Cách đo
 
@@ -61,6 +61,7 @@ Khác biệt này không đến từ việc gặp máy Kaggle nhanh hơn. Code �
 ### Đánh đổi chấp nhận
 
 - SQL viết tay phụ thuộc tên cột và kiểu enum của schema. Đổi schema phải sửa cả câu lệnh này, và cần integration test trên Postgres thật để giữ an toàn.
+- Khi nhiều lệnh cùng ghi một tài khoản, sao kê sắp theo `created_at` có thể lệch thứ tự so với số dư từng dòng. Số tiền không sai. Cách ghi cũ cũng bị, nên P2-02 không tạo ra lỗi này nhưng cũng chưa sửa.
 - Lệnh rút hoặc nạp bị từ chối tốn thêm một câu `SELECT` để biết trả `404`, `409` hay `400`.
 
 ### Kiểm tra tính đúng
@@ -181,4 +182,5 @@ Baseline v2, R1 và R2 qua nginx đều đủ 60/60 lượt; đối chứng củ
 
 - Nhóm chốt mục tiêu throughput đăng nhập của P2-03. ADR 0002 đề xuất chấp nhận giảm; cách khác là cấp thêm CPU cho `auth-api`.
 - Đo thêm một lượt chia tiến trình nhưng không giới hạn tốc độ, để biết mỗi phần đóng góp bao nhiêu.
-- ADR 0001, 0002 và 0003 còn ở trạng thái "Đề xuất", cần được duyệt.
+- ADR 0002 còn ở trạng thái "Đề xuất", cần Chiến hoặc Hải duyệt.
+- Sửa thứ tự sao kê khi nhiều lệnh cùng ghi một tài khoản: lấy thời gian sau khi đã giữ khoá, cho cả rút, nạp và chuyển khoản.

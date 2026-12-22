@@ -1,10 +1,10 @@
 
 # 0001. Tách health endpoint cho giám sát
 
-- Trạng thái: Đề xuất
+- Trạng thái: Chấp nhận
 - Task: P2-04
 - Người viết: Chiến
-- Người duyệt: Chờ review
+- Người duyệt: Đạt, 22/12/2026
 
 ## Bối cảnh
 

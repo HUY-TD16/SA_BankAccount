@@ -58,7 +58,7 @@
       "title": "Giảm tranh chấp ghi trên tài khoản nóng",
       "owner": "Chiến",
       "branch": "p2-02/hot-account-contention",
-      "status": "active",
+      "status": "passing",
       "depends_on": [
         "P2-01"
       ],
@@ -76,7 +76,8 @@
       "evidence": [
         "Kaggle kernel datdoooooooo/sa-bank-load-full bản 2, ngày 10/12/2026, commit ba9c5bc, protocol sa-bank-phase2-kaggle-v2, 60/60 lượt, balance_ok true, bài rút vượt số dư 10/10/0/10",
         "docs/performance/phase2-p2-02.md: debit 20 VU p95 215.90 xuống 9.28 ms, debit 50 VU p95 359.46 xuống 64.48 ms, lỗi 0%",
-        "CI run https://github.com/datdooo/SA_BankAccount/actions/runs/48334255613: unit, integration, e2e, docker build đều xanh (commit ba9c5bc)"
+        "CI run https://github.com/datdooo/SA_BankAccount/actions/runs/48334255613: unit, integration, e2e, docker build đều xanh (commit ba9c5bc)",
+        "Review bù PR datdooo/SA_BankAccount#10 và duyệt ADR 0003 ngày 22/12/2026 (Đạt), ghi trong docs/phase2/progress/P2-02.md mục Review"
       ]
     },
     {
@@ -123,7 +124,8 @@
       ],
       "evidence": [
         "CI run https://github.com/datdooo/SA_BankAccount/actions/runs/45649261233: build, unit, harness, swagger, integration, e2e, docker build đều xanh (commit 77c21a1)",
-        "Merged PR https://github.com/datdooo/SA_BankAccount/pull/6 ngày 25/11/2026 (commit fa03b19)"
+        "Merged PR https://github.com/datdooo/SA_BankAccount/pull/6 ngày 25/11/2026 (commit fa03b19)",
+        "Duyệt ADR 0001 ngày 22/12/2026 (Đạt); test/e2e/health-ready.e2e.cjs: ready trả 503 khi mất Postgres, live vẫn 200"
       ]
     },
     {
@@ -132,7 +134,7 @@
       "owner": "Đạt",
       "branch": "p2-05/close",
       "status": "blocked",
-      "blocked_reason": "Báo cáo, số đo và smoke đã xong. Chờ nhóm duyệt ADR 0001, 0002, 0003 và review bù PR 10, 14 để P2-02, P2-03 passing.",
+      "blocked_reason": "Báo cáo, số đo và smoke đã xong. Chờ Chiến hoặc Hải duyệt ADR 0002 và review bù PR 14 để P2-03 passing.",
       "depends_on": [
         "P2-02",
         "P2-03",

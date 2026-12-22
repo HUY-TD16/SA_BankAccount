@@ -70,7 +70,7 @@ Chọn **Phương án C** (Gộp cập nhật có điều kiện và ghi sổ c�
 
 Lý do chọn:
 
-1. **Đánh trúng gốc điểm nghẽn**: Giảm đường thành công từ **5 round-trip xuống còn 1 round-trip duy nhất** giữa Node.js và PostgreSQL. Quan trọng hơn, PostgreSQL chỉ giữ khoá dòng trong vài micro-giây thực thi nội bộ của một câu lệnh SQL rồi commit giải phóng khoá ngay, **loại bỏ hoàn toàn thời gian giữ khoá chờ mạng và chờ Node.js Event Loop**.
+1. **Đánh trúng gốc điểm nghẽn**: Giảm đường thành công từ **5 round-trip xuống còn 1 round-trip duy nhất** giữa Node.js và PostgreSQL. Quan trọng hơn, PostgreSQL chỉ giữ khoá dòng trong lúc thực thi và commit một câu lệnh SQL, **không còn giữ khoá trong lúc chờ mạng và chờ Node.js Event Loop**.
 2. **Hoàn toàn không trạng thái (stateless)**: An toàn tuyệt đối ngay cả khi chạy nhiều tiến trình/container `core-api` song song.
 3. **Giữ sạch kiến trúc và hợp đồng**: `domain` và `application` không phụ thuộc Prisma hay SQL (`npm run check:harness` giữ nguyên); hợp đồng HTTP API, mã lỗi và định dạng tiền tệ (`bigint` / `DECIMAL(18,0)` / chuỗi JSON) không thay đổi.
 
@@ -85,4 +85,17 @@ Lý do chọn:
 
 - **Mã SQL thuần trong tầng Infrastructure**: Câu lệnh CTE dùng `Prisma.sql` trong `PrismaUnitOfWork` thay cho Prisma Client builder, nên phải gắn chặt với tên cột/kiểu enum thực tế của schema (`AccountStatus`, `TransactionType`, `ReferenceType`, tự cấp `id` UUID cho `financial_transactions` và cập nhật `updated_at`) và phải được bảo vệ chặt bằng bộ integration test trên PostgreSQL thật.
 - **Đường lỗi tốn thêm 1 câu `SELECT` chẩn đoán**: Khi rút vượt số dư hoặc sai tài khoản, hệ thống chạy câu CTE (0 dòng bị sửa, không giữ khoá) rồi chạy thêm 1 câu `SELECT` đọc trạng thái để trả đúng lỗi `404`/`409`/`400`. Đây là đánh đổi hợp lý vì tối ưu tối đa cho đường giao dịch hợp lệ mà vẫn giữ nguyên ngữ nghĩa lỗi của API.
-- **Kết quả đo sau khi làm**: Sẽ cập nhật số đo Kaggle CPU ở 5, 20, 50 VU theo protocol `sa-bank-phase2-kaggle-v2` vào `docs/performance/phase2-p2-02.md` và điền vào đây khi task `P2-02` chuyển sang `passing`.
+- **Các lệnh ghi cùng một dòng vẫn phải lần lượt commit**: Ở 50 VU, p95 vẫn cao hơn 20 VU (64 so với 9 ms). Chuyển khoản chưa đổi, vẫn dùng cách khoá cũ.
+
+### Kết quả đo
+
+Lượt R1 trên Kaggle CPU ngày 10/12/2026, commit `ba9c5bc`, protocol `sa-bank-phase2-kaggle-v2`, trung vị của 3 lần chạy. Bảng đầy đủ: [phase2-p2-02.md](../../performance/phase2-p2-02.md).
+
+| Kịch bản | VU | req/s trước | req/s sau | p95 trước (ms) | p95 sau (ms) | p99 trước (ms) | p99 sau (ms) |
+| --- | -: | -: | -: | -: | -: | -: | -: |
+| `debit` (1 tài khoản nóng) | 5 | 44.94 | 46.57 | 11.95 | 8.62 | 19.26 | 14.46 |
+| `debit` (1 tài khoản nóng) | 20 | 125.74 | 186.51 | 215.90 | 9.28 | 426.96 | 16.88 |
+| `debit` (1 tài khoản nóng) | 50 | 122.15 | 395.69 | 359.46 | 64.48 | 394.42 | 98.81 |
+| `debit_spread` (rải 20 tài khoản) | 20 | 175.07 | 180.72 | 22.08 | 14.37 | 29.50 | 19.84 |
+
+Lỗi 0% ở mọi ô, số dư và sổ cái khớp ở cả 60 lượt. Mục tiêu giảm rõ p95 ở 20 và 50 VU đã đạt. Hai lượt đo ở hai phiên Kaggle có thể lệch nhau khoảng 30%, nên chỉ kết luận từ ô một tài khoản ở 20 và 50 VU. Nhóm không đo trực tiếp thời gian giữ khoá.

@@ -54,6 +54,8 @@ Không cần JWT. Body:
 
 Thành công **200**, `data` gồm `accessToken` và `user` với cùng hình dạng user nêu trên. Sai email hoặc mật khẩu cùng trả `401 INVALID_CREDENTIALS`. Hạn token theo `JWT_ACCESS_TTL`, mặc định `60m`. Khi token hết hạn, client đăng nhập để nhận token mới.
 
+Khi chạy qua Nginx (Docker Compose), mỗi IP được 4 lần đăng nhập mỗi giây, dồn thêm tối đa 5. Vượt mức trả `429 TOO_MANY_REQUESTS` kèm header `Retry-After: 1`; client chờ rồi gửi lại. Chạy app trực tiếp thì không có giới hạn này. Xem [ADR 0002](../phase2/adr/0002-cach-ly-dang-nhap.md).
+
 ## 3. Tài khoản
 
 ### POST /accounts

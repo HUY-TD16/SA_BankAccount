@@ -5,10 +5,10 @@
 //
 // This does NOT reproduce the 1.5 vCPU limit that `auth-api` gets in
 // docker-compose.yml (that is a container setting, verified with
-// `docker inspect ... NanoCpus`, see ADR-P2-03 mục 6). What this test does
+// `docker inspect ... NanoCpus`, see ADR 0002). What this test does
 // verify, with real processes: Nginx routes /auth/login to one instance and
 // everything else to the other, the two instances accept each other's JWT
-// (shared secret, mục 4.4), the login rate limit returns 429 with Retry-After,
+// (shared secret), the login rate limit returns 429 with Retry-After,
 // and other routes are untouched by that limiter.
 //
 // The nginx container reaches the host apps through host.docker.internal.
@@ -22,7 +22,7 @@ const { once } = require('node:events');
 const { createServer } = require('node:net');
 const { randomUUID } = require('node:crypto');
 const { resolve, join } = require('node:path');
-const { writeFileSync, mkdtempSync, rmSync } = require('node:fs');
+const { readFileSync, writeFileSync, mkdtempSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { Client } = require('pg');
 require('dotenv').config({ quiet: true });
@@ -128,38 +128,16 @@ before(async () => {
   assert.ok(authReady, `auth-api did not become ready (port ${authPort}, exitCode ${authProc.exitCode}). Last probe: ${lastProbe}\n${authLogs}`);
   assert.ok(coreReady, `core-api did not become ready (port ${corePort}, exitCode ${coreProc.exitCode}). Last probe: ${lastProbe}\n${coreLogs}`);
 
-  // Same rules as nginx/nginx.conf; only the upstream addresses and the listen
-  // port differ (the container reaches the host apps via host.docker.internal).
+  // The real nginx/nginx.conf; only the two upstream addresses differ (the
+  // container reaches the host apps via host.docker.internal).
   confDir = mkdtempSync(join(tmpdir(), 'login-iso-nginx-'));
   const confPath = join(confDir, 'nginx.conf');
-  writeFileSync(confPath, `
-worker_processes 1;
-events { worker_connections 256; }
-http {
-  access_log off;
-  limit_req_zone $binary_remote_addr zone=login_limit:1m rate=4r/s;
-  limit_req_status 429;
-  upstream auth_api { server host.docker.internal:${authPort}; }
-  upstream core_api { server host.docker.internal:${corePort}; }
-  server {
-    listen 80;
-    location = /api/v1/auth/login {
-      limit_req zone=login_limit burst=5 nodelay;
-      proxy_set_header Host $host;
-      proxy_pass http://auth_api;
-    }
-    location / {
-      proxy_pass http://core_api;
-    }
-    error_page 429 = @too_many_requests;
-    location @too_many_requests {
-      add_header Retry-After 1 always;
-      default_type application/json;
-      return 429 '{"success":false,"error":{"code":"TOO_MANY_REQUESTS","message":"Too many login attempts"}}';
-    }
+  let conf = readFileSync(join(root, 'nginx/nginx.conf'), 'utf8');
+  for (const [name, port] of [['auth-api', authPort], ['core-api', corePort]]) {
+    assert.equal(conf.split(`${name}:3000`).length, 2, `nginx.conf must name ${name}:3000 exactly once`);
+    conf = conf.replace(`${name}:3000`, `host.docker.internal:${port}`);
   }
-}
-`);
+  writeFileSync(confPath, conf);
 
   // create + cp + start (instead of a bind mount) so it works regardless of
   // which drives Docker Desktop shares with the VM. `create` pulls the image
@@ -227,7 +205,7 @@ test(
     assert.ok(data.accessToken);
 
     // Any path other than /auth/login must be served by the core instance:
-    // a token minted by the auth instance has to work there too (mục 4.4).
+    // a token minted by the auth instance has to work there too (ADR 0002).
     const accounts = await fetch(`${nginxBase}/accounts`, {
       headers: { Authorization: `Bearer ${data.accessToken}` },
     });
@@ -235,22 +213,30 @@ test(
   },
 );
 
-test(
-  'requests beyond the login rate limit get 429 with Retry-After; other routes are unaffected',
-  { skip },
-  async () => {
-    const attempts = Array.from({ length: 20 }, () => fetch(`${nginxBase}/auth/login`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'nobody@example.test', password: 'wrong' }),
-    }));
-    const responses = await Promise.all(attempts);
-    const statuses = responses.map(r => r.status);
-    assert.ok(statuses.includes(429), `expected at least one 429, got: ${statuses.join(',')}`);
-    const throttled = responses.find(r => r.status === 429);
-    assert.ok(throttled.headers.get('retry-after'));
+// Nest also serves the last two spellings, so nginx must limit them as well.
+for (const path of ['/auth/login', '/auth/login/', '/auth/LOGIN']) {
+  test(
+    `requests beyond the login rate limit get 429 on ${path}; other routes are unaffected`,
+    { skip },
+    async () => {
+      const attempts = Array.from({ length: 20 }, () => fetch(`${nginxBase}${path}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'nobody@example.test', password: 'wrong' }),
+      }));
+      const responses = await Promise.all(attempts);
+      const statuses = responses.map(r => r.status);
+      const throttled = responses.find(r => r.status === 429);
+      assert.ok(throttled, `expected at least one 429, got: ${statuses.join(',')}`);
+      assert.equal(throttled.headers.get('retry-after'), '1');
+      const body = await throttled.json();
+      assert.equal(body.success, false);
+      assert.equal(body.error.code, 'TOO_MANY_REQUESTS');
+      assert.ok(body.meta?.requestId);
+      assert.equal(body.meta.requestId, throttled.headers.get('x-request-id'));
 
-    // A route served by core-api must not be throttled by the login limiter.
-    const health = await fetch(`${nginxBase}/health/live`);
-    assert.equal(health.status, 200);
-  },
-);
+      // A route served by core-api must not be throttled by the login limiter.
+      const health = await fetch(`${nginxBase}/health/live`);
+      assert.equal(health.status, 200);
+    },
+  );
+}

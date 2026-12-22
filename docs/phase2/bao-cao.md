@@ -1,6 +1,6 @@
 # Báo cáo pha 2: trước và sau
 
-Mỗi con số dẫn về một lượt chạy Kaggle ở bảng mục 1, mỗi cải tiến dẫn về một ADR. ADR 0001 và 0003 đã được duyệt; ADR 0002 còn ở trạng thái "Đề xuất".
+Mỗi con số dẫn về một lượt chạy Kaggle ở bảng mục 1, mỗi cải tiến dẫn về một ADR. Cả ba ADR đã được duyệt ngày 22/12/2026.
 
 ## 1. Cách đo
 
@@ -180,7 +180,6 @@ Baseline v2, R1 và R2 qua nginx đều đủ 60/60 lượt; đối chứng củ
 
 ## 7. Còn lại và hướng tiếp
 
-- Nhóm chốt mục tiêu throughput đăng nhập của P2-03. ADR 0002 đề xuất chấp nhận giảm; cách khác là cấp thêm CPU cho `auth-api`.
+- ADR 0002 chấp nhận throughput đăng nhập giảm. Nếu sau này cần nhiều hơn: cấp thêm CPU cho `auth-api`, tăng `rate` theo và đo lại.
 - Đo thêm một lượt chia tiến trình nhưng không giới hạn tốc độ, để biết mỗi phần đóng góp bao nhiêu.
-- ADR 0002 còn ở trạng thái "Đề xuất", cần Chiến hoặc Hải duyệt.
 - Sửa thứ tự sao kê khi nhiều lệnh cùng ghi một tài khoản: lấy thời gian sau khi đã giữ khoá, cho cả rút, nạp và chuyển khoản.

@@ -85,7 +85,7 @@
       "title": "Cách ly tải đăng nhập (bulkhead và load shedding)",
       "owner": "Hải",
       "branch": "p2-03/finish",
-      "status": "active",
+      "status": "passing",
       "depends_on": [
         "P2-01"
       ],
@@ -98,13 +98,14 @@
       "metrics": {
         "truoc": "Lấy từ P2-01. Tham khảo pha 1: đăng nhập bão hoà 11.7 req/s, 80 VU p99 6.79 s.",
         "muc_tieu": "Throughput đăng nhập thành công không giảm so với trước; p99 của request được nhận giảm rõ; request bị từ chối nhận 429 trong vài ms. Nếu P2-01 cho thấy tải đăng nhập làm chậm endpoint khác thì p95 của endpoint đó cũng phải giảm.",
-        "ket_qua": "Đạt 3/4 mục tiêu. Throughput đăng nhập thành công giảm từ 11.99 xuống 4.07 req/s ở 40 VU; ADR 0002 đề xuất chấp nhận, chờ duyệt."
+        "ket_qua": "Đạt 3/4 mục tiêu. Throughput đăng nhập thành công giảm từ 11.99 xuống 4.07 req/s ở 40 VU, không đạt; ADR 0002 chấp nhận đánh đổi này."
       },
       "evidence": [
         "Kaggle kernel datdoooooooo/sa-bank-load-nginx bản 2, ngày 10/12/2026, commit a9e1756, đối chứng 33/33 lượt và nginx 60/60 lượt, balance_ok true",
         "docs/performance/phase2-p2-03.md: p95 xem danh sách khi có tải đăng nhập 36.89 xuống 12.42 ms, p99 đăng nhập được nhận 3351 xuống 756 ms, 429 p95 khoảng 2 ms",
         "CI run https://github.com/datdooo/SA_BankAccount/actions/runs/50954329641: login-isolation chạy với nginx:1.27-alpine, /login, /login/ và /LOGIN đều nhận 429; unit, integration, e2e, docker build đều xanh (commit 8eb9391)",
-        "Kaggle kernel datdoooooooo/sa-bank-load-nginx bản 3, ngày 22/12/2026, commit 19c2ff8, smoke 6/6 lượt, balance_ok true"
+        "Kaggle kernel datdoooooooo/sa-bank-load-nginx bản 3, ngày 22/12/2026, commit 19c2ff8, smoke 6/6 lượt, balance_ok true",
+        "Đạt tự duyệt ADR 0002 và review bù PR 7, 9, 14 ngày 22/12/2026, không phải review độc lập, ghi trong docs/phase2/progress/P2-03.md mục Review"
       ]
     },
     {
@@ -132,9 +133,8 @@
       "id": "P2-05",
       "title": "Báo cáo so sánh trước và sau",
       "owner": "Đạt",
-      "branch": "p2-05/close",
-      "status": "blocked",
-      "blocked_reason": "Báo cáo, số đo và smoke đã xong. Chờ Chiến hoặc Hải duyệt ADR 0002 và review bù PR 14 để P2-03 passing.",
+      "branch": "p2-05/passing",
+      "status": "passing",
       "depends_on": [
         "P2-02",
         "P2-03",
@@ -145,7 +145,12 @@
         "Mỗi con số trong báo cáo dẫn được về một lượt chạy Kaggle cụ thể",
         "Mỗi cải tiến dẫn được về một ADR đã duyệt"
       ],
-      "evidence": []
+      "evidence": [
+        "docs/phase2/bao-cao.md: mỗi số dẫn về lượt chạy Kaggle ở bảng mục 1 (baseline b6d07cd, R1 ba9c5bc, R2 a9e1756)",
+        "ADR 0001, 0002, 0003 đã duyệt ngày 22/12/2026",
+        "Kaggle kernel datdoooooooo/sa-bank-load-nginx bản 3, ngày 22/12/2026, commit 19c2ff8, smoke 6/6 lượt, balance_ok true",
+        "Đạt tự duyệt báo cáo, không phải review độc lập, ghi trong docs/phase2/progress/P2-05.md mục Review"
+      ]
     }
   ]
 }

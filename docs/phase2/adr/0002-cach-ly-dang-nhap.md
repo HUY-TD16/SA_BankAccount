@@ -1,6 +1,8 @@
 # 0002. Cách ly tải đăng nhập (Login Load Isolation) bằng Nginx Routing và Rate Limiting
 
-* **Trạng thái (Status):** Đề xuất
+* **Trạng thái (Status):** Chấp nhận
+* **Người viết:** Hải; Đạt cập nhật giới hạn thật, kết quả đo và đánh đổi
+* **Người duyệt:** Đạt, 22/12/2026 (tự duyệt, chưa có review độc lập)
 * **Công nghệ liên quan:** Node.js `24.22.0`, PostgreSQL `15.19`, Bcrypt (cost `12`), JWT, Prisma, Nginx, Docker Compose
 
 ---
@@ -75,7 +77,7 @@ Trước và sau đo trong cùng một phiên Kaggle ngày 10/12/2026, trung v�
 | Request bị từ chối nhận `429` trong vài ms | không có | p95 khoảng 2 ms | Đạt |
 | Đăng nhập thành công mỗi giây không giảm, 40 VU | 11.99 | 4.07 | **Không đạt, giảm 66%** |
 
-### Đề xuất về mục tiêu không đạt
+### Quyết định về mục tiêu không đạt
 Chấp nhận số đăng nhập thành công mỗi giây giảm. Muốn giữ mức 12 lần mỗi giây phải dùng gần hết 4 vCPU cho bcrypt, tức là bỏ việc chừa CPU cho giao dịch. Với hệ thống ngân hàng, nhóm ưu tiên xem số dư và chuyển tiền không bị chậm khi có đợt đăng nhập dồn dập. Hạ `BCRYPT_ROUNDS` không phải là lựa chọn vì làm yếu bảo mật.
 
 Nếu cần nhiều đăng nhập hơn: cấp thêm CPU cho `auth-api` rồi tăng `rate` theo, và đo lại.

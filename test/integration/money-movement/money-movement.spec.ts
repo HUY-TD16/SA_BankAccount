@@ -153,6 +153,24 @@ describe('Money Movement Integration Tests (Real Postgres)', () => {
     expect(transactions[0].balanceAfter.toString()).toBe('500000');
   });
 
+  it('UC-05: từ chối nạp làm số dư vượt 18 chữ số, không ghi sổ cái, vẫn nạp được tới đúng mức tối đa', async () => {
+    const account = await createTestAccount(defaultUserId, '999999999999999998');
+    const deposit = (amount: string) =>
+      depositUseCase.execute({ accountId: account.id, userId: defaultUserId, amount });
+    const balance = async () =>
+      (await prisma.bankAccount.findUnique({ where: { id: account.id } }))?.currentBalance.toString();
+
+    await expect(deposit('2')).rejects.toMatchObject({
+      details: [{ field: 'amount', reason: 'amount_out_of_range' }],
+    });
+    expect(await balance()).toBe('999999999999999998');
+    expect(await prisma.financialTransaction.count({ where: { accountId: account.id } })).toBe(0);
+
+    await deposit('1');
+    expect(await balance()).toBe('999999999999999999');
+    expect(await prisma.financialTransaction.count({ where: { accountId: account.id } })).toBe(1);
+  });
+
   it('UC-06: rút tiền thành công và từ chối khi rút quá số dư', async () => {
     const account = await createTestAccount(defaultUserId, '500000');
     await withdrawUseCase.execute({

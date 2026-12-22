@@ -119,11 +119,16 @@ Tỉ lệ `429` trong bài đo cao hơn thực tế, vì client của k6 gửi l
 - Đi qua nginx tốn thêm chi phí ở tải cao: xem danh sách 100 VU giảm từ 568 xuống 476 req/s, p95 tăng từ 97 lên 140 ms. Ở 20 VU gần như không đổi.
 - Chạy hai tiến trình Node.js tốn thêm bộ nhớ.
 
-### Lỗi cần sửa
+### Lỗi đã sửa sau khi đo
 
-- Giới hạn có thể bị lách. Nginx chỉ khớp đúng `/api/v1/auth/login`, còn Nest nhận cả `/api/v1/auth/login/` và `/api/v1/auth/LOGIN` (đã chạy thử với Nest 12.1.2). Theo cấu hình, các đường dẫn này rơi vào `core-api`, không bị giới hạn và làm mất tác dụng cách ly. Nhóm chưa thử toàn tuyến qua nginx.
+- Giới hạn từng bị lách: Nginx chỉ khớp đúng `/api/v1/auth/login`, còn Nest nhận cả `/api/v1/auth/login/` và `/api/v1/auth/LOGIN`. Hai cách viết đó đi vào `core-api` và không bị giới hạn. Giờ cả ba đều vào `auth-api` và bị giới hạn như nhau.
+- Phản hồi `429` từng thiếu `meta.requestId`. Giờ có, và khớp header `X-Request-Id`.
+
+Hai bản vá không đổi giới hạn hay CPU. Bài đo R2 chỉ gọi `/api/v1/auth/login`, nên số ở trên vẫn dùng được. Test e2e `login-isolation` chạy Nginx với chính file cấu hình của repo và kiểm tra cả ba cách viết.
+
+### Giới hạn còn lại
+
 - Giới hạn tính theo từng IP. Nhiều IP cùng đăng nhập vẫn có thể làm đầy hàng chờ của `auth-api`, còn nhiều người chung một IP phải chia nhau 4 lần mỗi giây.
-- Phản hồi `429` của nginx thiếu `meta.requestId` mà mọi lỗi khác của API đều có.
 
 ## 4. Giám sát (P2-04)
 
@@ -176,8 +181,8 @@ Baseline v2, R1 và R2 qua nginx đều đủ 60/60 lượt; đối chứng củ
 
 ## 7. Còn lại và hướng tiếp
 
-- Sửa ba lỗi của P2-03 ở mục 3, trước hết là đường dẫn lách được giới hạn.
-- Nhóm chốt lại mục tiêu throughput đăng nhập của P2-03: chấp nhận giảm và ghi vào ADR, hoặc cấp thêm CPU cho `auth-api`.
+- Chạy lại `smoke` trên Kaggle ở commit đã vá Nginx.
+- Nhóm chốt mục tiêu throughput đăng nhập của P2-03. ADR 0002 đề xuất chấp nhận giảm; cách khác là cấp thêm CPU cho `auth-api`.
 - Đo thêm một lượt chia tiến trình nhưng không giới hạn tốc độ, để biết mỗi phần đóng góp bao nhiêu.
 - ADR 0001, 0002 và 0003 còn ở trạng thái "Đề xuất", cần được duyệt.
 - Thêm test tắt Postgres cho `ready` và integration test cho nạp tiền tràn 18 chữ số.

@@ -73,28 +73,36 @@
         "truoc": "Lấy từ P2-01. Tham khảo pha 1: 20 VU p95 324 ms, p99 583 ms, 99 req/s.",
         "muc_tieu": "p95 ở 20 VU thấp hơn baseline v2, tỉ lệ lỗi 0%, đối soát pass 100%."
       },
-      "evidence": []
+      "evidence": [
+        "Kaggle kernel datdoooooooo/sa-bank-load-full bản 2, ngày 10/12/2026, commit ba9c5bc, protocol sa-bank-phase2-kaggle-v2, 60/60 lượt, balance_ok true, bài rút vượt số dư 10/10/0/10",
+        "docs/performance/phase2-p2-02.md: debit 20 VU p95 215.90 xuống 9.28 ms, debit 50 VU p95 359.46 xuống 64.48 ms, lỗi 0%",
+        "CI run https://github.com/datdooo/SA_BankAccount/actions/runs/48334255613: unit, integration, e2e, docker build đều xanh (commit ba9c5bc)"
+      ]
     },
     {
       "id": "P2-03",
       "title": "Cách ly tải đăng nhập (bulkhead và load shedding)",
       "owner": "Hải",
-      "branch": "p2-03/auth-bulkhead",
-      "status": "not_started",
+      "branch": "p2-03/finish",
+      "status": "active",
       "depends_on": [
         "P2-01"
       ],
-      "behavior": "Giới hạn số phép băm bcrypt chạy cùng lúc. Khi hàng đợi đầy, đăng nhập trả 429 kèm Retry-After ngay thay vì để client chờ nhiều giây. Không hạ BCRYPT_ROUNDS.",
+      "behavior": "Nginx chuyển đăng nhập sang auth-api (1.5 CPU, hai luồng băm) và phần còn lại sang core-api. Mỗi IP được 4 lần đăng nhập mỗi giây, dồn thêm tối đa 5; vượt mức nhận 429 kèm Retry-After ngay thay vì chờ nhiều giây. Không hạ BCRYPT_ROUNDS.",
       "verification": [
-        "npm test -- --runInBand (thêm test cho 429 và Retry-After)",
+        "npm run test:e2e trên máy có Docker: login-isolation kiểm tra 429, Retry-After và các cách viết đường dẫn đăng nhập",
         "DATABASE_URL=<db_test> ./init.sh --db",
         "Đo đăng nhập 20, 40, 80 VU và tải hỗn hợp đăng nhập cùng xem tài khoản theo protocol v2"
       ],
       "metrics": {
         "truoc": "Lấy từ P2-01. Tham khảo pha 1: đăng nhập bão hoà 11.7 req/s, 80 VU p99 6.79 s.",
-        "muc_tieu": "Throughput đăng nhập thành công không giảm so với trước; p99 của request được nhận giảm rõ; request bị từ chối nhận 429 trong vài ms. Nếu P2-01 cho thấy tải đăng nhập làm chậm endpoint khác thì p95 của endpoint đó cũng phải giảm."
+        "muc_tieu": "Throughput đăng nhập thành công không giảm so với trước; p99 của request được nhận giảm rõ; request bị từ chối nhận 429 trong vài ms. Nếu P2-01 cho thấy tải đăng nhập làm chậm endpoint khác thì p95 của endpoint đó cũng phải giảm.",
+        "ket_qua": "Đạt 3/4 mục tiêu. Throughput đăng nhập thành công giảm từ 11.99 xuống 4.07 req/s ở 40 VU; ADR 0002 đề xuất chấp nhận, chờ duyệt."
       },
-      "evidence": []
+      "evidence": [
+        "Kaggle kernel datdoooooooo/sa-bank-load-nginx bản 2, ngày 10/12/2026, commit a9e1756, đối chứng 33/33 lượt và nginx 60/60 lượt, balance_ok true",
+        "docs/performance/phase2-p2-03.md: p95 xem danh sách khi có tải đăng nhập 36.89 xuống 12.42 ms, p99 đăng nhập được nhận 3351 xuống 756 ms, 429 p95 khoảng 2 ms"
+      ]
     },
     {
       "id": "P2-04",
@@ -122,7 +130,7 @@
       "owner": "Đạt",
       "branch": "p2-05/progress",
       "status": "blocked",
-      "blocked_reason": "Báo cáo và số đo đã xong. Chờ Hải vá đường lách giới hạn đăng nhập để chạy lại smoke, chờ P2-02 và P2-03 passing, và chờ nhóm duyệt ADR 0001, 0002, 0003.",
+      "blocked_reason": "Báo cáo và số đo đã xong, đường lách giới hạn đăng nhập đã vá trên nhánh p2-03/finish. Chờ review và merge nhánh đó, chạy lại smoke trên Kaggle, và nhóm duyệt ADR 0001, 0002, 0003 để P2-02, P2-03 passing.",
       "depends_on": [
         "P2-02",
         "P2-03",

@@ -101,7 +101,9 @@
       },
       "evidence": [
         "Kaggle kernel datdoooooooo/sa-bank-load-nginx bản 2, ngày 10/12/2026, commit a9e1756, đối chứng 33/33 lượt và nginx 60/60 lượt, balance_ok true",
-        "docs/performance/phase2-p2-03.md: p95 xem danh sách khi có tải đăng nhập 36.89 xuống 12.42 ms, p99 đăng nhập được nhận 3351 xuống 756 ms, 429 p95 khoảng 2 ms"
+        "docs/performance/phase2-p2-03.md: p95 xem danh sách khi có tải đăng nhập 36.89 xuống 12.42 ms, p99 đăng nhập được nhận 3351 xuống 756 ms, 429 p95 khoảng 2 ms",
+        "CI run https://github.com/datdooo/SA_BankAccount/actions/runs/50954329641: login-isolation chạy với nginx:1.27-alpine, /login, /login/ và /LOGIN đều nhận 429; unit, integration, e2e, docker build đều xanh (commit 8eb9391)",
+        "Kaggle kernel datdoooooooo/sa-bank-load-nginx bản 3, ngày 22/12/2026, commit 19c2ff8, smoke 6/6 lượt, balance_ok true"
       ]
     },
     {
@@ -128,9 +130,9 @@
       "id": "P2-05",
       "title": "Báo cáo so sánh trước và sau",
       "owner": "Đạt",
-      "branch": "p2-05/progress",
+      "branch": "p2-05/close",
       "status": "blocked",
-      "blocked_reason": "Báo cáo và số đo đã xong, đường lách giới hạn đăng nhập đã vá trên nhánh p2-03/finish. Chờ review và merge nhánh đó, chạy lại smoke trên Kaggle, và nhóm duyệt ADR 0001, 0002, 0003 để P2-02, P2-03 passing.",
+      "blocked_reason": "Báo cáo, số đo và smoke đã xong. Chờ nhóm duyệt ADR 0001, 0002, 0003 và review bù PR 10, 14 để P2-02, P2-03 passing.",
       "depends_on": [
         "P2-02",
         "P2-03",

@@ -62,11 +62,10 @@ Khác biệt này không đến từ việc gặp máy Kaggle nhanh hơn. Code �
 
 - SQL viết tay phụ thuộc tên cột và kiểu enum của schema. Đổi schema phải sửa cả câu lệnh này, và cần integration test trên Postgres thật để giữ an toàn.
 - Lệnh rút hoặc nạp bị từ chối tốn thêm một câu `SELECT` để biết trả `404`, `409` hay `400`.
-- Test tràn 18 chữ số khi nạp mới chạy với bản giả lập, chưa có integration test trên Postgres.
 
 ### Kiểm tra tính đúng
 
-R1 đủ 60/60 lượt, số dư và sổ cái khớp ở mọi lượt. Bài 20 lệnh rút 10.000 cùng lúc trên số dư 100.000 cho đúng 10 lần `201`, 10 lần `409`, số dư 0 và 10 dòng `DEBIT`. [CI của `ba9c5bc`](https://github.com/datdooo/SA_BankAccount/actions/runs/48334255613) xanh cả unit, integration, e2e và docker build.
+R1 đủ 60/60 lượt, số dư và sổ cái khớp ở mọi lượt. Bài 20 lệnh rút 10.000 cùng lúc trên số dư 100.000 cho đúng 10 lần `201`, 10 lần `409`, số dư 0 và 10 dòng `DEBIT`. Integration test trên Postgres cũng kiểm tra nạp vượt 18 chữ số bị từ chối và không ghi sổ cái. [CI của `ba9c5bc`](https://github.com/datdooo/SA_BankAccount/actions/runs/48334255613) xanh cả unit, integration, e2e và docker build.
 
 ## 3. Vấn đề 2: tải đăng nhập (P2-03)
 
@@ -124,7 +123,7 @@ Tỉ lệ `429` trong bài đo cao hơn thực tế, vì client của k6 gửi l
 - Giới hạn từng bị lách: Nginx chỉ khớp đúng `/api/v1/auth/login`, còn Nest nhận cả `/api/v1/auth/login/` và `/api/v1/auth/LOGIN`. Hai cách viết đó đi vào `core-api` và không bị giới hạn. Giờ cả ba đều vào `auth-api` và bị giới hạn như nhau.
 - Phản hồi `429` từng thiếu `meta.requestId`. Giờ có, và khớp header `X-Request-Id`.
 
-Hai bản vá không đổi giới hạn hay CPU. Bài đo R2 chỉ gọi `/api/v1/auth/login`, nên số ở trên vẫn dùng được. Test e2e `login-isolation` chạy Nginx với chính file cấu hình của repo và kiểm tra cả ba cách viết.
+Hai bản vá không đổi giới hạn hay CPU. Bài đo R2 chỉ gọi `/api/v1/auth/login`, nên số ở trên vẫn dùng được. Test e2e `login-isolation` chạy Nginx với chính file cấu hình của repo; [CI trên Linux](https://github.com/datdooo/SA_BankAccount/actions/runs/50954329641) cho thấy cả ba cách viết đều nhận `429` khi gọi dồn. Lượt `smoke` qua Nginx trên Kaggle ngày 22/12/2026 (commit `19c2ff8`) đủ 6/6 lượt, đối soát khớp, mọi request đăng nhập được nhận đều vào `auth-api`. `smoke` chạy ngắn và chỉ một lần mỗi ô nên không dùng để so hiệu năng.
 
 ### Giới hạn còn lại
 
@@ -155,17 +154,16 @@ Healthcheck trong `Dockerfile` giờ gọi `ready` mỗi 10 giây và chỉ nh�
 | App chạy, Postgres không truy vấn được | Vẫn báo khoẻ | `ready` trả `503`, container bị báo không khoẻ |
 | App không trả lời | Không khoẻ | Không khoẻ |
 
-Bảng này suy ra từ mã nguồn và lệnh healthcheck. Task không nhằm tăng hiệu năng nên không có ô đo tải riêng.
+E2E đã kiểm mã `200` và `503` của `ready`; phần còn lại suy ra từ mã nguồn và lệnh healthcheck. Task không nhằm tăng hiệu năng nên không có ô đo tải riêng.
 
 ### Bằng chứng
 
-E2E gọi cả hai endpoint và nhận `ok`. [CI của `77c21a1`](https://github.com/datdooo/SA_BankAccount/actions/runs/45649261233) xanh, gồm e2e và docker build. Code vào `main` qua [PR datdooo/SA_BankAccount#6](https://github.com/datdooo/SA_BankAccount/pull/6) ngày 25/11/2026.
+E2E gọi cả hai endpoint và nhận `ok`. Test `health-ready` ngắt kết nối tới Postgres: `ready` trả `503`, `live` vẫn `200`, nối lại thì `ready` về `200`. [CI của `77c21a1`](https://github.com/datdooo/SA_BankAccount/actions/runs/45649261233) xanh, gồm e2e và docker build. Code vào `main` qua [PR datdooo/SA_BankAccount#6](https://github.com/datdooo/SA_BankAccount/pull/6) ngày 25/11/2026.
 
 ### Đánh đổi và phần còn thiếu
 
 - Mỗi lần gọi `ready` tốn một truy vấn nhẹ.
 - Postgres hỏng thì mọi container API cùng bị báo không khoẻ, dù bản thân app không lỗi. `live` giúp phân biệt hai trường hợp, nhưng hiện chưa có gì tự động gọi nó.
-- Chưa có test tắt Postgres để xác nhận `ready` trả `503`.
 
 ## 5. Khi có cả hai cải tiến
 
@@ -181,8 +179,6 @@ Baseline v2, R1 và R2 qua nginx đều đủ 60/60 lượt; đối chứng củ
 
 ## 7. Còn lại và hướng tiếp
 
-- Chạy lại `smoke` trên Kaggle ở commit đã vá Nginx.
 - Nhóm chốt mục tiêu throughput đăng nhập của P2-03. ADR 0002 đề xuất chấp nhận giảm; cách khác là cấp thêm CPU cho `auth-api`.
 - Đo thêm một lượt chia tiến trình nhưng không giới hạn tốc độ, để biết mỗi phần đóng góp bao nhiêu.
 - ADR 0001, 0002 và 0003 còn ở trạng thái "Đề xuất", cần được duyệt.
-- Thêm test tắt Postgres cho `ready` và integration test cho nạp tiền tràn 18 chữ số.

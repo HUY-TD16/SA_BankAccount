@@ -35,6 +35,7 @@ export class AuthController {
   @ApiOperation({ summary: "Dang nhap, nhan JWT access token" })
   @ApiResponse(successResponse(200, "Dang nhap thanh cong", loginResponseSchema))
   @ApiResponse(errorResponse(401, "INVALID_CREDENTIALS: Email hoac mat khau khong dung"))
+  @ApiResponse(errorResponse(429, "TOO_MANY_REQUESTS: Vuot gioi han dang nhap theo IP, Nginx tra kem Retry-After"))
   @Public()
   @Post("login")
   @HttpCode(HttpStatus.OK)

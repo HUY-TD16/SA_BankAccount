@@ -55,6 +55,9 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
     });
   }
 
+  // Sổ cái ghi created_at bằng clock_timestamp() sau khi đã giữ khoá dòng tài khoản.
+  // CURRENT_TIMESTAMP là lúc transaction bắt đầu, trước khi chờ khoá, nên sao kê
+  // sắp theo created_at sẽ lệch với balance_after khi nhiều lệnh ghi cùng lúc.
   async atomicWithdraw(
     input: AtomicWithdrawInput,
   ): Promise<TransactionEntryRecord | null> {
@@ -80,7 +83,8 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
           "reference_type",
           "amount",
           "balance_after",
-          "description"
+          "description",
+          "created_at"
         )
         SELECT
           ${transactionId},
@@ -90,7 +94,8 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
           'CASH_WITHDRAWAL'::"ReferenceType",
           ${input.amount}::numeric(18,0),
           "current_balance",
-          ${input.description}
+          ${input.description},
+          clock_timestamp()
         FROM updated
         RETURNING
           "id",
@@ -134,7 +139,8 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
           "reference_type",
           "amount",
           "balance_after",
-          "description"
+          "description",
+          "created_at"
         )
         SELECT
           ${transactionId},
@@ -144,7 +150,8 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
           'CASH_DEPOSIT'::"ReferenceType",
           ${input.amount}::numeric(18,0),
           "current_balance",
-          ${input.description}
+          ${input.description},
+          clock_timestamp()
         FROM updated
         RETURNING
           "id",
@@ -261,19 +268,44 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
         create: async (
           input: CreateTransactionEntryInput,
         ): Promise<TransactionEntryRecord> => {
-          const record = await tx.financialTransaction.create({
-            data: {
-              accountId: input.accountId,
-              transferId: input.transferId ?? null,
-              transactionType: input.transactionType,
-              referenceType: input.referenceType,
-              amount: input.amount,
-              balanceAfter: input.balanceAfter,
-              description: input.description ?? null,
-            },
-          });
-          // Prisma trả Decimal; port hứa chuỗi, nên đổi ở đây thay vì ép kiểu.
-          return { ...record, amount: record.amount.toString(), balanceAfter: record.balanceAfter.toString() } as TransactionEntryRecord;
+          const rows = await tx.$queryRaw<RawTransactionEntryRow[]>(
+            Prisma.sql`
+              INSERT INTO "financial_transactions" (
+                "id",
+                "account_id",
+                "transfer_id",
+                "transaction_type",
+                "reference_type",
+                "amount",
+                "balance_after",
+                "description",
+                "created_at"
+              )
+              VALUES (
+                ${randomUUID()},
+                ${input.accountId},
+                ${input.transferId ?? null},
+                ${input.transactionType}::"TransactionType",
+                ${input.referenceType}::"ReferenceType",
+                ${input.amount}::numeric(18,0),
+                ${input.balanceAfter}::numeric(18,0),
+                ${input.description ?? null},
+                clock_timestamp()
+              )
+              RETURNING
+                "id",
+                "account_id" AS "accountId",
+                "transfer_id" AS "transferId",
+                "transaction_type"::text AS "transactionType",
+                "reference_type"::text AS "referenceType",
+                "amount"::text AS "amount",
+                "balance_after"::text AS "balanceAfter",
+                "status"::text AS "status",
+                "description",
+                "created_at" AS "createdAt"
+            `,
+          );
+          return this.mapRawTransactionRow(rows[0]);
         },
       },
 

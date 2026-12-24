@@ -379,6 +379,37 @@ describe('Money Movement Integration Tests (Real Postgres)', () => {
     ).toBe(true);
   });
 
+  it('Transaction History: sao kê đúng thứ tự số dư khi nạp, rút, chuyển đồng thời', async () => {
+    const account = await createTestAccount(defaultUserId, '1000000');
+    const dest = await createTestAccount(defaultUserId, '0');
+    const base = { accountId: account.id, userId: defaultUserId };
+
+    await Promise.all(
+      Array.from({ length: 10 }, () => [
+        depositUseCase.execute({ ...base, amount: '3000' }),
+        withdrawUseCase.execute({ ...base, amount: '1000' }),
+        transferUseCase.execute({
+          sourceAccountId: account.id,
+          destinationAccountNumber: dest.accountNumber,
+          initiatedByUserId: defaultUserId,
+          amount: '2000',
+          idempotencyKey: randomUUID(),
+        }),
+      ]).flat(),
+    );
+
+    const history = await historyUseCase.execute({ ...base, page: 1, limit: 100 });
+    expect(history.items).toHaveLength(30);
+
+    // Đi từ giao dịch cũ nhất: mỗi dòng phải nối tiếp số dư của dòng trước.
+    let balance = 1000000n;
+    for (const tx of [...history.items].reverse()) {
+      const amount = BigInt(tx.amount);
+      balance += tx.transactionType === 'CREDIT' ? amount : -amount;
+      expect(tx.balanceAfter).toBe(balance.toString());
+    }
+  });
+
   it('UC-08: chống deadlock khi chuyển tiền hai chiều đồng thời (A->B và B->A)', async () => {
     const accountA = await createTestAccount(defaultUserId, '500000');
     const accountB = await createTestAccount(defaultUserId, '500000');
